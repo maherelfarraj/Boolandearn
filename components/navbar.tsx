@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X, Leaf, LogOut, LayoutDashboard, ShieldCheck } from 'lucide-react';
+import { Menu, X, Leaf, LogOut, LayoutDashboard, ShieldCheck, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -123,6 +123,10 @@ export default function Navbar() {
                       <LayoutDashboard className="w-4 h-4 mr-2" />
                       Dashboard
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/assistant')}>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      Claude Assistant
+                    </DropdownMenuItem>
                     {profile?.is_admin && (
                       <DropdownMenuItem onClick={() => router.push('/admin')}>
                         <ShieldCheck className="w-4 h-4 mr-2" />
@@ -202,6 +206,14 @@ export default function Navbar() {
                     >
                       <LayoutDashboard className="w-4 h-4" />
                       Dashboard
+                    </Link>
+                    <Link
+                      href="/assistant"
+                      onClick={() => setMobileOpen(false)}
+                      className="px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      Claude Assistant
                     </Link>
                     {profile?.is_admin && (
                       <Link
