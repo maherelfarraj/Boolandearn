@@ -1,7 +1,6 @@
 // app/assistant/page.tsx
 import type { Metadata } from "next";
 import { Fraunces, Albert_Sans } from "next/font/google";
-import AssistantChat from "@/components/AssistantChat";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
