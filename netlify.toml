@@ -1,0 +1,12 @@
+[build]
+command = "npx next build"
+publish = ".next"
+
+[[plugins]]
+package = "@netlify/plugin-nextjs"
+
+[[redirects]]
+from = "https://www.bookandearn.com/*"
+to = "https://bookandearn.com/:splat"
+status = 308
+force = true
