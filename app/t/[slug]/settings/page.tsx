@@ -127,7 +127,6 @@ export default function TenantSettingsPage() {
       toast({ title: 'API key required', description: 'Enter your GitHub API key to connect.', variant: 'destructive' });
       return;
     }
-    const isUpdate = !!githubUpdatedAt;
     setGithubSaving(true);
     const { data, error } = await supabase.from('tenant_settings').upsert({
       tenant_id: ctx!.tenantId,
@@ -136,7 +135,6 @@ export default function TenantSettingsPage() {
       setting_value: {
         apiKey,
         provider: 'github',
-        last_updated_at: new Date().toISOString(),
       },
       is_encrypted: true,
     }, { onConflict: 'tenant_id,setting_group,setting_key' }).select('updated_at').single();
@@ -155,7 +153,7 @@ export default function TenantSettingsPage() {
       entityId: 'github',
       after: { provider: 'github', connected: true },
     });
-    toast({ title: isUpdate ? 'GitHub key updated' : 'GitHub connected' });
+    toast({ title: githubUpdatedAt ? 'GitHub key updated' : 'GitHub connected' });
   }
 
   async function disconnectGitHub() {
