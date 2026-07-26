@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { format, parseISO } from 'date-fns';
 import { useTenant } from '@/context/tenant-context';
 import { supabase } from '@/lib/supabase';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -124,7 +125,7 @@ export default function TenantSettingsPage() {
   async function saveGitHubConnection() {
     const apiKey = githubApiKey.trim();
     if (!apiKey) {
-      toast({ title: 'API key required', description: 'Enter your GitHub API key to connect.', variant: 'destructive' });
+      toast({ title: 'API key required', description: 'Enter a GitHub API key such as ghp_... to continue.' });
       return;
     }
     const actionTitle = githubConnected ? 'GitHub key updated' : 'GitHub connected';
@@ -138,7 +139,6 @@ export default function TenantSettingsPage() {
         apiKey,
         provider: 'github',
       },
-      is_encrypted: true,
     }, { onConflict: 'tenant_id,setting_group,setting_key' }).select('updated_at').maybeSingle();
     setGithubSaving(false);
     if (error) {
@@ -317,7 +317,7 @@ export default function TenantSettingsPage() {
                 />
               </div>
               <p className="text-[11px] text-neutral-500">
-                {githubUpdatedAt && githubConnected ? `Last updated ${new Date(githubUpdatedAt).toLocaleString()}.` : 'Your key is only used for this workspace integration.'}
+                {githubUpdatedAt && githubConnected ? `Last updated ${format(parseISO(githubUpdatedAt), 'PPP p')}.` : 'Your key is only used for this workspace integration.'}
               </p>
             </div>
           </Field>
