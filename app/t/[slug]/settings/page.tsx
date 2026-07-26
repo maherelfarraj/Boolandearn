@@ -11,7 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from '@/hooks/use-toast';
 import { writeAudit } from '@/lib/tenant-resolver';
 import { uploadTenantAsset } from '@/lib/storage';
-import { Save, Package as PackageIcon, Upload, Loader2 } from 'lucide-react';
+import { Save, Package as PackageIcon, Upload, Loader2, Github, Unplug } from 'lucide-react';
 
 export default function TenantSettingsPage() {
   const { ctx, refresh } = useTenant();
@@ -20,6 +20,10 @@ export default function TenantSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [githubApiKey, setGithubApiKey] = useState('');
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [githubUpdatedAt, setGithubUpdatedAt] = useState<string | null>(null);
+  const [githubSaving, setGithubSaving] = useState(false);
 
   useEffect(() => {
     if (!ctx) return;
@@ -37,13 +41,24 @@ export default function TenantSettingsPage() {
     });
     setLogoUrl(ctx.tenant.logo_url ?? null);
     (async () => {
-      const [{ data: allMods }, { data: tenantMods }] = await Promise.all([
+      const [{ data: allMods }, { data: tenantMods }, { data: githubSetting }] = await Promise.all([
         supabase.from('modules').select('code, name').order('display_order'),
         supabase.from('tenant_modules').select('module_code, is_enabled').eq('tenant_id', ctx.tenantId),
+        supabase
+          .from('tenant_settings')
+          .select('setting_value, updated_at')
+          .eq('tenant_id', ctx.tenantId)
+          .eq('setting_group', 'integrations')
+          .eq('setting_key', 'github')
+          .maybeSingle(),
       ]);
       const enabled = new Map<string, boolean>();
       for (const m of (tenantMods ?? []) as any[]) enabled.set(m.module_code, m.is_enabled);
       setModules(((allMods ?? []) as any[]).map((m) => ({ code: m.code, name: m.name, enabled: !!enabled.get(m.code) })));
+      const apiKey = (githubSetting as any)?.setting_value?.apiKey;
+      setGithubConnected(typeof apiKey === 'string' && apiKey.trim().length > 0);
+      setGithubUpdatedAt((githubSetting as any)?.updated_at ?? null);
+      setGithubApiKey('');
     })();
   }, [ctx]);
 
@@ -104,6 +119,68 @@ export default function TenantSettingsPage() {
     setLogoUrl(null);
     await writeAudit({ tenantId: ctx!.tenantId, action: 'tenant.logo_removed', entityType: 'tenant', entityId: ctx!.tenantId });
     await refresh();
+  }
+
+  async function saveGitHubConnection() {
+    const apiKey = githubApiKey.trim();
+    if (!apiKey) {
+      toast({ title: 'API key required', description: 'Enter your GitHub API key to connect.', variant: 'destructive' });
+      return;
+    }
+    setGithubSaving(true);
+    const { error } = await supabase.from('tenant_settings').upsert({
+      tenant_id: ctx!.tenantId,
+      setting_group: 'integrations',
+      setting_key: 'github',
+      setting_value: {
+        apiKey,
+        provider: 'github',
+        connectedAt: new Date().toISOString(),
+      },
+      is_encrypted: true,
+    }, { onConflict: 'tenant_id,setting_group,setting_key' }).select('updated_at').single();
+    setGithubSaving(false);
+    if (error) {
+      toast({ title: 'Could not connect GitHub', description: error.message, variant: 'destructive' });
+      return;
+    }
+    setGithubConnected(true);
+    setGithubUpdatedAt(new Date().toISOString());
+    setGithubApiKey('');
+    await writeAudit({
+      tenantId: ctx!.tenantId,
+      action: 'tenant.integration_connected',
+      entityType: 'integration',
+      entityId: 'github',
+      after: { provider: 'github', connected: true },
+    });
+    toast({ title: githubConnected ? 'GitHub key updated' : 'GitHub connected' });
+  }
+
+  async function disconnectGitHub() {
+    setGithubSaving(true);
+    const { error } = await supabase
+      .from('tenant_settings')
+      .delete()
+      .eq('tenant_id', ctx!.tenantId)
+      .eq('setting_group', 'integrations')
+      .eq('setting_key', 'github');
+    setGithubSaving(false);
+    if (error) {
+      toast({ title: 'Could not disconnect GitHub', description: error.message, variant: 'destructive' });
+      return;
+    }
+    setGithubConnected(false);
+    setGithubUpdatedAt(null);
+    setGithubApiKey('');
+    await writeAudit({
+      tenantId: ctx!.tenantId,
+      action: 'tenant.integration_disconnected',
+      entityType: 'integration',
+      entityId: 'github',
+      after: { provider: 'github', connected: false },
+    });
+    toast({ title: 'GitHub disconnected' });
   }
 
   return (
@@ -212,6 +289,49 @@ export default function TenantSettingsPage() {
           <Button onClick={saveProfile} disabled={saving} className="bg-neutral-900 hover:bg-neutral-800">
             <Save className="w-4 h-4 mr-1.5" /> Save SEO
           </Button>
+        </div>
+      </section>
+
+      <section className="rounded-2xl bg-white border border-neutral-200 p-6 mb-6">
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div>
+            <p className="text-sm font-semibold text-neutral-900">Connect GitHub</p>
+            <p className="text-xs text-neutral-500 mt-1">Enter your API key to connect to GitHub.</p>
+          </div>
+          <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium border ${githubConnected ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-neutral-200 bg-neutral-100 text-neutral-600'}`}>
+            {githubConnected ? 'Connected' : 'Not connected'}
+          </span>
+        </div>
+        <div className="grid md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
+          <Field label="API key">
+            <div className="space-y-2">
+              <div className="relative">
+                <Github className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  type="password"
+                  value={githubApiKey}
+                  onChange={(e) => setGithubApiKey(e.target.value)}
+                  placeholder={githubConnected ? 'Enter a new GitHub API key' : 'ghp_••••••••••••••••'}
+                  className="pl-9"
+                />
+              </div>
+              <p className="text-[11px] text-neutral-500">
+                {githubUpdatedAt && githubConnected ? `Last updated ${new Date(githubUpdatedAt).toLocaleString()}.` : 'Your key is only used for this workspace integration.'}
+              </p>
+            </div>
+          </Field>
+          <div className="flex gap-2">
+            {githubConnected && (
+              <Button type="button" variant="outline" onClick={disconnectGitHub} disabled={githubSaving}>
+                {githubSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unplug className="w-4 h-4 mr-1.5" />}
+                Disconnect
+              </Button>
+            )}
+            <Button type="button" onClick={saveGitHubConnection} disabled={githubSaving} className="bg-neutral-900 hover:bg-neutral-800">
+              {githubSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Github className="w-4 h-4 mr-1.5" />}
+              {githubConnected ? 'Update key' : 'Connect GitHub'}
+            </Button>
+          </div>
         </div>
       </section>
 
